@@ -1,0 +1,22 @@
+{
+  "name": "soma",
+  "private": true,
+  "version": "2.0.0",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node tests/journey.test.cjs && node tests/frequencies.test.cjs && node tests/sounds.test.cjs",
+    "check": "node scripts/check-site.mjs && node scripts/check-syntax.cjs",
+    "format": "prettier --write src tests scripts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "vite": "^7.3.8"
+  }
+}

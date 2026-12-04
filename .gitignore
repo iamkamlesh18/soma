@@ -1,0 +1,19 @@
+# local helpers / QA scratch — never published
+_serve.js
+_qa*
+qa-*.png
+_build/_current_ids.txt
+_build/_urls.txt
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# never ignore the licensed audio track
+!assets/audio/*.ogg
+
+# build output
+_site/
+dist/
+node_modules/
+src/generated/
