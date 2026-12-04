@@ -18,6 +18,10 @@
   function initStars() {
     const canvas = $('#stars');
     if (!canvas) return;
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      canvas.hidden = true;
+      return;
+    }
     const ctx = canvas.getContext('2d');
     let w = 0, h = 0, dpr = 1, stars = [], raf = null, lastFrame = 0;
     const frameInterval = 1000 / 30;

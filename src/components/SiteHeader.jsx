@@ -15,10 +15,15 @@ const links = [
 
 export default function SiteHeader({ activePage }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(window.scrollY > 24);
+  const [scrolled, setScrolled] = useState(
+    window.scrollY > 24 && window.matchMedia("(min-width: 901px)").matches,
+  );
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 24);
+    const handleScroll = () => {
+      if (window.matchMedia("(max-width: 900px)").matches) return;
+      setScrolled(window.scrollY > 24);
+    };
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
