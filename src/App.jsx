@@ -195,9 +195,41 @@ function RoutedPage({ route }) {
   );
 }
 
+function PersistentMusicPage({ route, active }) {
+  const { Component } = route;
+  return (
+    <div
+      id="musicPersistent"
+      className={`music-persistent${active ? " is-active" : ""}`}
+    >
+      <Suspense
+        fallback={
+          active ? (
+            <main className="app-loading" role="status">
+              Preparing your music library…
+            </main>
+          ) : null
+        }
+      >
+        <>
+          <Component />
+          <RouteScripts route={route} />
+        </>
+      </Suspense>
+    </div>
+  );
+}
+
 function ApplicationShell() {
   const location = useLocation();
   const page = metadataByPath.get(location.pathname.replace(/\/+$/, "") || "/");
+  const musicRoute = routeDefinitions.find((route) => route.path === "/music");
+  const isMusicPage = page?.page === "music";
+  const [hasVisitedMusic, setHasVisitedMusic] = useState(isMusicPage);
+
+  useEffect(() => {
+    if (isMusicPage) setHasVisitedMusic(true);
+  }, [isMusicPage]);
 
   return (
     <>
@@ -209,11 +241,20 @@ function ApplicationShell() {
           <Route
             key={route.path}
             path={route.path}
-            element={<RoutedPage route={route} />}
+            element={
+              route.path === "/music" ? (
+                <RouteBehavior route={route} />
+              ) : (
+                <RoutedPage route={route} />
+              )
+            }
           />
         ))}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {musicRoute && hasVisitedMusic && (
+        <PersistentMusicPage route={musicRoute} active={isMusicPage} />
+      )}
       <AudioDock />
       {page?.hasFooter && <SiteFooter />}
     </>

@@ -118,6 +118,16 @@ function MusicPlayer() {
         </div>
         <p className="ytplayer__error" id="vplayerError" role="alert" hidden />
       </div>
+      <div className="yt-mini-bar">
+        <span id="ytMiniTitle">Sōma Music</span>
+        <a href="./music">Open library</a>
+        <button id="ytPersistentResume" type="button" hidden>
+          Resume
+        </button>
+        <button id="ytPersistentStop" type="button">
+          Stop
+        </button>
+      </div>
     </section>
   );
 }
@@ -177,6 +187,9 @@ function TrackCard({ track, collection }) {
       data-title={track.title}
       data-author={author}
       data-category={collection}
+      data-tag={track.tag || ""}
+      data-note={track.note || ""}
+      data-hours={track.hours || ""}
     >
       <button
         className="vcard__thumb"
@@ -185,12 +198,12 @@ function TrackCard({ track, collection }) {
         aria-label={`Play ${track.title}`}
       >
         <img
-          src={`https://i.ytimg.com/vi/${track.videoId}/hqdefault.jpg`}
+          src={`https://i.ytimg.com/vi/${track.videoId}/mqdefault.jpg`}
           alt=""
           loading="lazy"
           decoding="async"
-          width="480"
-          height="360"
+          width="320"
+          height="180"
         />
         <span className="vcard__played" aria-hidden="true">
           <i />
@@ -264,7 +277,7 @@ function UpNextQueue() {
       </div>
       <ol className="ytq" id="ytQueueList" />
       <p className="ytq__empty" id="ytQueueEmpty">
-        Tracks you play land here, in order.
+        Similar tracks are queued automatically. Use + to add your own.
       </p>
       <div
         className="ytq__controls"
@@ -314,7 +327,7 @@ function UpNextQueue() {
 
 export default function MusicPage() {
   return (
-    <main id="top">
+    <main>
       <a id="musicTop" />
       <MusicHeader />
       <div className="yt-shell" id="ytShell">

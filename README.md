@@ -4,6 +4,8 @@ Sōma is a responsive meditation and listening site built with React, React Rout
 
 Soundscapes, tones, art and particles are generated in the browser. The music page embeds YouTube videos and thumbnails; Google Fonts are requested from Google Fonts. There is no shared analytics or visitor database. Guided practice and audio playback time are stored in localStorage on the current device only.
 
+The music player stays mounted while you browse other Sōma pages, remembers the selected track and playback position on this device, and offers supported lock-screen media controls. Similar tracks are queued automatically, with softer tracks grouped together. Background playback can still be limited by the browser, device, or operating-system power policies.
+
 ## Pages
 
 | Page | URL | What it holds |
@@ -14,7 +16,7 @@ Soundscapes, tones, art and particles are generated in the browser. The music pa
 | Frequencies | `/frequencies` | A guided sequence through Solfeggio-inspired, planetary and ambient tones |
 | Nature sounds | `/nature` | Eight browser-generated nature and ambient soundscapes; multiple layers can play together |
 | Chakras | `/chakras` | Seven chakra-inspired contemplative centres, yantra art, associated tones and a timer |
-| Music | `/music` | All 108 catalogue tracks, collection filters, an in-page player and an editable Up next queue |
+| Music | `/music` | All 108 catalogue tracks, collection filters, a persistent player across in-site navigation, playback restore and a related-track Up next queue |
 | Journey | `/journey` | Guided practice and audio playback time, a 30-day practice heatmap and recent sessions, stored locally |
 
 ## Stack and structure

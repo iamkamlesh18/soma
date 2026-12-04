@@ -73,7 +73,7 @@
 
   function updateMediaSession() {
     const mediaSession = window.navigator?.mediaSession;
-    if (!mediaSession) return;
+    if (!mediaSession || window.SomaMusic?.hasTrack()) return;
     const state = currentVoice
       ? ctx?.state === 'running' ? 'playing' : 'paused'
       : 'none';

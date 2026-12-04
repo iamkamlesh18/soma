@@ -360,7 +360,7 @@
       const on = Object.keys(layers);
       const playing = on.length > 0 && ctx?.state === 'running';
       window.SomaJourney?.trackAudio('soundscapes', playing);
-      if (window.navigator?.mediaSession) {
+      if (window.navigator?.mediaSession && !window.SomaMusic?.hasTrack()) {
         if (typeof window.MediaMetadata === 'function') {
           window.navigator.mediaSession.metadata = new window.MediaMetadata({
             title: on.length ? on.map((key) => LABELS[key]).join(' + ') : 'Nature sounds',

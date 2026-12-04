@@ -26,6 +26,12 @@
   const idleEl = $('#ytIdle');
   const target = $('#vplayerTarget');
   const errEl = $('#vplayerError');
+  const persistentPlayer = $('#musicPersistent');
+  const miniTitle = $('#ytMiniTitle');
+  const resumeButton = $('#ytPersistentResume');
+  const pageUpNext = Array.isArray(window.SOMA_UPNEXT)
+    ? [...window.SOMA_UPNEXT]
+    : [];
   const queueList = $('#ytQueueList');
   const queueEmpty = $('#ytQueueEmpty');
   const filterButtons = $$('.yt-chip[data-filter]');
@@ -37,11 +43,32 @@
   let yt = null;
   let ready = false;
   let apiPromise = null;
+  let loadedTrackId = null;
   let current = null;            // { id, title, author }
+  let resumePosition = 0;
+  let positionReady = true;
+  let shouldResume = true;
+  let storageErrorReported = false;
+  let saveTimer = null;
+  window.SomaMusic = {
+    hasTrack: () => !!current && persistentPlayer?.dataset.playing === 'true'
+  };
 
   const queue = [];              // [{ id, title, author }] — up next
   const queueIds = new Set();
   let activeFilter = 'all';
+  const PLAYBACK_STORAGE_KEY = 'soma.music.playback.v1';
+
+  function resizePlayer() {
+    if (!yt || !ready || !target.clientWidth || !target.clientHeight) return;
+    yt.setSize(target.clientWidth, target.clientHeight);
+  }
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(resizePlayer).observe(target);
+  } else {
+    window.addEventListener('resize', resizePlayer);
+  }
 
   function showPlayerError(message) {
     errEl.replaceChildren(document.createTextNode(message));
@@ -55,6 +82,9 @@
     }
     errEl.hidden = false;
     playerEl.classList.remove('is-playing');
+    if (persistentPlayer) persistentPlayer.dataset.playing = 'false';
+    setResumeVisible(false);
+    updateMediaSession('none');
     $$('[data-song].is-playing').forEach((el) => el.classList.remove('is-playing'));
   }
 
@@ -62,7 +92,11 @@
   const trackOf = (el) => ({
     id: el.dataset.song,
     title: el.dataset.title || 'Untitled',
-    author: el.dataset.author || ''
+    author: el.dataset.author || '',
+    tag: el.dataset.tag || '',
+    category: el.dataset.category || '',
+    note: el.dataset.note || '',
+    hours: el.dataset.hours || ''
   });
 
   function findTrack(id) {
@@ -70,11 +104,172 @@
     return el ? trackOf(el) : null;
   }
 
-  function upNextOrder() {
-    const ids = (window.SOMA_UPNEXT || []).filter((id) => findTrack(id));
-    const seen = new Set(ids);
-    const rest = catalogCards.map((el) => el.dataset.song);
-    return ids.concat(rest.filter((id) => !seen.has(id) && seen.add(id)));
+  function moodOf(track) {
+    const text = `${track.title} ${track.tag} ${track.note} ${track.hours || ''}`;
+    if (/\b(soft|calm|gentle|sleep|ambient|meditat\w*|instrumental|slow|quiet|still|bansuri|flute|drone|candlelight|rain|focus|relax|vairagya)\b/i.test(text)) {
+      return 'soft';
+    }
+    if (/\b(devotional|bhajan|kirtan|aarti|ram|shiva)\b/i.test(text)) {
+      return 'devotional';
+    }
+    if (/\b(chant|mantra|stotram|shloka|om)\b/i.test(text)) {
+      return 'chant';
+    }
+    return 'general';
+  }
+
+  function recommendationScore(candidate, selected) {
+    let score = 0;
+    const selectedMood = moodOf(selected);
+    const candidateMood = moodOf(candidate);
+    if (selectedMood !== 'general' && selectedMood === candidateMood) {
+      score += selectedMood === 'soft' ? 100 : 55;
+    }
+    if (selected.tag && candidate.tag.toLowerCase() === selected.tag.toLowerCase()) {
+      score += 45;
+    }
+    if (selected.category === candidate.category) score += 15;
+    if (selected.author && candidate.author === selected.author) score += 10;
+    return score;
+  }
+
+  function upNextOrder(id = current?.id) {
+    const selected = id ? findTrack(id) : null;
+    if (!selected) {
+      const preferred = pageUpNext.filter((trackId) => findTrack(trackId));
+      const seen = new Set(preferred);
+      return preferred.concat(
+        catalogCards
+          .map((el) => el.dataset.song)
+          .filter((trackId) => !seen.has(trackId)),
+      );
+    }
+    const similar = catalogCards
+      .map(trackOf)
+      .filter((track) => track.id !== selected.id)
+      .sort((a, b) => recommendationScore(b, selected) - recommendationScore(a, selected));
+    return [selected.id, ...similar.map((track) => track.id)];
+  }
+
+  function reportStorageError(error) {
+    if (storageErrorReported) return;
+    storageErrorReported = true;
+    console.error('Unable to access saved Sōma Music playback.', error);
+  }
+
+  function readSavedPlayback() {
+    try {
+      const raw = localStorage.getItem(PLAYBACK_STORAGE_KEY);
+      if (!raw) return null;
+      const saved = JSON.parse(raw);
+      if (
+        !saved ||
+        typeof saved.id !== 'string' ||
+        !Number.isFinite(Number(saved.position)) ||
+        Number(saved.position) < 0
+      ) {
+        return null;
+      }
+      return saved;
+    } catch (error) {
+      reportStorageError(error);
+      return null;
+    }
+  }
+
+  function savePlayback() {
+    if (!current) return;
+    const playerPosition =
+      yt &&
+      ready &&
+      positionReady &&
+      loadedTrackId === current.id &&
+      typeof yt.getCurrentTime === 'function'
+        ? Number(yt.getCurrentTime())
+        : resumePosition;
+    if (Number.isFinite(playerPosition) && playerPosition >= 0) {
+      resumePosition = playerPosition;
+    }
+    try {
+      localStorage.setItem(
+        PLAYBACK_STORAGE_KEY,
+        JSON.stringify({
+          id: current.id,
+          title: current.title,
+          author: current.author,
+          position: resumePosition,
+          playing: shouldResume,
+          queue: queue.map((track) => track.id)
+        }),
+      );
+      storageErrorReported = false;
+    } catch (error) {
+      reportStorageError(error);
+    }
+  }
+
+  function clearSavedPlayback() {
+    try {
+      localStorage.removeItem(PLAYBACK_STORAGE_KEY);
+      storageErrorReported = false;
+    } catch (error) {
+      reportStorageError(error);
+    }
+  }
+
+  function startSavingPlayback() {
+    if (saveTimer === null) {
+      saveTimer = window.setInterval(savePlayback, 5000);
+    }
+  }
+
+  function setResumeVisible(visible) {
+    if (resumeButton) resumeButton.hidden = !visible;
+  }
+
+  function restorePlayback() {
+    const saved = readSavedPlayback();
+    const track = saved && catalogCards
+      .map(trackOf)
+      .find((item) => item.id === saved.id);
+    if (!track) return;
+
+    current = track;
+    resumePosition = Number(saved.position);
+    positionReady = resumePosition === 0;
+    shouldResume = saved.playing !== false;
+    startSavingPlayback();
+    const queuedIds = new Set();
+    if (Array.isArray(saved.queue)) {
+      saved.queue.forEach((id) => {
+        const queuedTrack = findTrack(id);
+        if (queuedTrack && queuedTrack.id !== current.id && !queuedIds.has(id)) {
+          queue.push(queuedTrack);
+          queueIds.add(id);
+          queuedIds.add(id);
+        }
+      });
+    }
+
+    if (persistentPlayer) persistentPlayer.dataset.playing = 'true';
+    playerEl.classList.add('is-playing');
+    if (idleEl) idleEl.hidden = true;
+    if (miniTitle) miniTitle.textContent = current.title;
+    setResumeVisible(!shouldResume);
+    markPlaying();
+    renderQueue();
+    updateMediaSession('paused');
+
+    const restoredId = current.id;
+    loadApi()
+      .then(() => {
+        if (current?.id === restoredId) {
+          buildPlayer(restoredId, resumePosition, shouldResume);
+        }
+      })
+      .catch(() => {
+        showPlayerError('The saved track could not be resumed.');
+      });
   }
 
   function stepFrom(id, dir) {
@@ -130,7 +325,7 @@
     return holder;
   }
 
-  function buildPlayer(id) {
+  function buildPlayer(id, startSeconds = 0, autoplay = true) {
     // a previous API/iframe may have been destroyed by stopAll — start fresh
     if (yt && (!ready || !document.body.contains(yt.getIframe?.() || null))) {
       try { yt.destroy(); } catch (e) { /* already gone */ }
@@ -140,14 +335,19 @@
 
     if (yt && ready) {
       // same instance, new video — this is what prevents double audio
-      yt.loadVideoById(id);
+      loadedTrackId = id;
+      const video = { videoId: id, startSeconds };
+      if (autoplay) yt.loadVideoById(video);
+      else yt.cueVideoById(video);
       return;
     }
 
+    loadedTrackId = id;
     yt = new window.YT.Player(mount(), {
       videoId: id,
       playerVars: {
-        autoplay: 1,
+        autoplay: autoplay ? 1 : 0,
+        start: Math.floor(startSeconds),
         rel: 0,
         modestbranding: 1,
         playsinline: 1,
@@ -161,8 +361,14 @@
           errEl.hidden = true;
           // YouTube sizes itself from the iframe on load — nudge it into place
           setTimeout(() => {
-            try { yt.setSize(target.clientWidth, target.clientHeight); } catch (e) { /* older builds */ }
+            try {
+              yt.setSize(target.clientWidth, target.clientHeight);
+              if (startSeconds > 0) yt.seekTo(startSeconds, true);
+              positionReady = true;
+              savePlayback();
+            } catch (e) { /* player may have been stopped during setup */ }
           }, 300);
+          if (!autoplay) setResumeVisible(true);
           // player events shouldn't pause anything on tab switch
           const frame = target.querySelector('iframe');
           if (frame) frame.removeAttribute('tabindex');
@@ -172,8 +378,29 @@
             'youtube-music',
             e.data === window.YT.PlayerState.PLAYING
           );
+          if (e.data === window.YT.PlayerState.PLAYING) {
+            shouldResume = true;
+            setResumeVisible(false);
+            updateMediaSession('playing');
+            savePlayback();
+          } else if (e.data === window.YT.PlayerState.PAUSED) {
+            shouldResume = false;
+            setResumeVisible(true);
+            updateMediaSession('paused');
+            savePlayback();
+          } else if (e.data === window.YT.PlayerState.ENDED) {
+            shouldResume = false;
+            updateMediaSession('none');
+            savePlayback();
+          }
           // roll on to the next track when one ends
           if (e.data === window.YT.PlayerState.ENDED) go(1);
+        },
+        onAutoplayBlocked: () => {
+          shouldResume = false;
+          setResumeVisible(true);
+          updateMediaSession('paused');
+          savePlayback();
         },
         onError: (event) => {
           window.SomaJourney?.trackAudio('youtube-music', false);
@@ -191,10 +418,19 @@
     if (!id) return;
     errEl.hidden = true;
 
-    const same = current && current.id === id && ready;
+    const sameTrack = current?.id === id;
+    const same = sameTrack && ready;
+    resumePosition = sameTrack ? resumePosition : 0;
+    positionReady = sameTrack ? positionReady : true;
     current = { id, title: title || 'Untitled', author: author || '' };
+    shouldResume = true;
+    startSavingPlayback();
 
     playerEl.classList.add('is-playing');
+    if (persistentPlayer) persistentPlayer.dataset.playing = 'true';
+    if (miniTitle) miniTitle.textContent = current.title;
+    setResumeVisible(false);
+    updateMediaSession('none');
     if (idleEl) idleEl.hidden = true;
     if (ready) errEl.hidden = true;   // stale API warning while re-mounting
 
@@ -215,11 +451,15 @@
       yt.playVideo();
       return;
     }
+    if (sameTrack) return;
 
+    const startSeconds = resumePosition;
     loadApi()
       .then(() => {
-        errEl.hidden = true;
-        buildPlayer(id);
+        if (current?.id === id) {
+          errEl.hidden = true;
+          buildPlayer(id, startSeconds);
+        }
       })
       .catch(() => {
         showPlayerError('The player could not load this video.');
@@ -228,7 +468,7 @@
 
   /* put the tracks after `id` into Up next (so next/autoplay work) */
   function fillQueue(id, count = 6) {
-    const order = upNextOrder();
+    const order = upNextOrder(id);
     const start = order.indexOf(id);
     if (start === -1) return;
     for (let n = 1; n <= count; n++) {
@@ -267,13 +507,60 @@
     }
     yt = null;
     ready = false;
+    loadedTrackId = null;
     current = null;
+    resumePosition = 0;
+    positionReady = true;
+    shouldResume = false;
+    if (saveTimer !== null) {
+      window.clearInterval(saveTimer);
+      saveTimer = null;
+    }
     target.innerHTML = '';
+    if (persistentPlayer) persistentPlayer.dataset.playing = 'false';
+    if (miniTitle) miniTitle.textContent = 'Sōma Music';
+    setResumeVisible(false);
+    clearSavedPlayback();
+    updateMediaSession('none');
     errEl.hidden = true;
     if (idleEl) idleEl.hidden = false;
     playerEl.classList.remove('is-playing');
     markPlaying();
   }
+
+  function updateMediaSession(playbackState) {
+    const session = window.navigator?.mediaSession;
+    if (!session) return;
+    if (current && typeof window.MediaMetadata === 'function') {
+      session.metadata = new window.MediaMetadata({
+        title: current.title,
+        artist: current.author || 'Sōma Music',
+        album: 'Sōma Music Library',
+        artwork: [{
+          src: `https://i.ytimg.com/vi/${current.id}/mqdefault.jpg`,
+          sizes: '320x180',
+          type: 'image/jpeg',
+        }],
+      });
+    }
+    session.playbackState = playbackState;
+  }
+
+  function setMediaSessionAction(action, handler) {
+    const session = window.navigator?.mediaSession;
+    if (typeof session?.setActionHandler !== 'function') return;
+    try {
+      session.setActionHandler(action, handler);
+    } catch (error) {
+      if (error.name !== 'NotSupportedError') throw error;
+    }
+  }
+
+  setMediaSessionAction('play', () => yt?.playVideo());
+  setMediaSessionAction('pause', () => yt?.pauseVideo());
+  setMediaSessionAction('previoustrack', () => go(-1));
+  setMediaSessionAction('nexttrack', () => go(1));
+  setMediaSessionAction('stop', stopAll);
 
   /* highlight every card and queue item that is playing */
   function markPlaying() {
@@ -306,6 +593,7 @@
     const queueCount = $('#ytQueueCount');
     if (queueCount) queueCount.textContent = String(queue.length);
     markPlaying();
+    savePlayback();
   }
 
   function addToQueue(track) {
@@ -344,6 +632,7 @@
      4. Cards → play, + → queue
      ========================================================= */
   document.addEventListener('click', (e) => {
+    if (!shell.contains(e.target)) return;
     const plus = e.target.closest('[data-queue]');
     if (plus) {
       e.preventDefault();
@@ -376,6 +665,14 @@
   }, { signal: routeController.signal });
 
   $('#vpStop')?.addEventListener('click', stopAll);
+  $('#ytPersistentStop')?.addEventListener('click', stopAll);
+  resumeButton?.addEventListener('click', () => {
+    if (!yt || !ready || !current) return;
+    shouldResume = true;
+    setResumeVisible(false);
+    yt.playVideo();
+    savePlayback();
+  });
   $('#vpNext')?.addEventListener('click', () => go(1));
   $('#vpPrev')?.addEventListener('click', () => go(-1));
 
@@ -434,6 +731,7 @@
 
   /* a section link must open the list at the top, not behind the player */
   document.addEventListener('click', (e) => {
+    if (!shell.contains(e.target)) return;
     const a = e.target.closest('a[href^="#"]');
     if (!a) return;
     const id = a.getAttribute('href').slice(1);
@@ -449,6 +747,7 @@
      7. Small polish
      ========================================================= */
   document.addEventListener('keydown', (e) => {
+    if (document.body.dataset.page !== 'music') return;
     if (e.key === 'ArrowRight' && e.shiftKey && current) { e.preventDefault(); go(1); }
     if (e.key === 'ArrowLeft' && e.shiftKey && current) { e.preventDefault(); go(-1); }
   }, { signal: routeController.signal });
@@ -456,13 +755,11 @@
   /* never pause on visibility change — music keeps playing.
      (Nothing is registered here, deliberately.) */
 
-  const unregisterPageStopper = window.SomaAudio?.registerPageStopper(stopAll);
-  window.addEventListener('soma:navigate', () => {
-    stopAll();
-    routeController.abort();
-    unregisterPageStopper?.();
-  }, { once: true });
-
+  restorePlayback();
   applyFilters();
-  renderQueue();
+  if (!current) renderQueue();
+  window.addEventListener('pagehide', savePlayback);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) savePlayback();
+  });
 })();
