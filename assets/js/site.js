@@ -19,7 +19,8 @@
     const canvas = $('#stars');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    let w = 0, h = 0, dpr = 1, stars = [], raf = null;
+    let w = 0, h = 0, dpr = 1, stars = [], raf = null, lastFrame = 0;
+    const frameInterval = 1000 / 30;
     const pointer = { x: -1e4, y: -1e4 };
 
     const colors = {
@@ -53,7 +54,12 @@
       build();
     }
 
-    function frame() {
+    function frame(now) {
+      if (now - lastFrame < frameInterval) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastFrame = now;
       ctx.clearRect(0, 0, w, h);
       for (const s of stars) {
         s.a += s.speed;

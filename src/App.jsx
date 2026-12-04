@@ -54,12 +54,12 @@ function loadScript(file, instanceId) {
   if (loadedScripts.has(uniqueKey)) return loadedScripts.get(uniqueKey);
   const promise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    const source = new URL(`${baseUrl}${file}`, window.location.origin);
-    source.searchParams.set("route", String(instanceId));
-    script.src = source.href;
+    script.src = new URL(`${baseUrl}${file}`, window.location.origin).href;
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      loadedScripts.delete(uniqueKey);
       reject(new Error(`Unable to load site behavior: ${file}`));
+    };
     document.body.appendChild(script);
   });
   loadedScripts.set(uniqueKey, promise);
@@ -144,15 +144,19 @@ function RouteScripts({ route }) {
     (async () => {
       try {
         await loadSharedScript("assets/js/site.js");
-        await loadSharedScript("assets/js/journey.js");
-        await loadSharedScript("assets/js/ambient.js");
+        await Promise.all([
+          loadSharedScript("assets/js/journey.js"),
+          loadSharedScript("assets/js/ambient.js"),
+        ]);
         if (!active) return;
         window.Soma?.refreshPage?.();
         window.SomaJourney?.refresh?.();
-        for (const file of route.metadata.scripts) {
-          await loadScript(file, currentInstance);
-          if (!active) return;
-        }
+        await Promise.all(
+          route.metadata.scripts.map((file) =>
+            loadScript(file, currentInstance),
+          ),
+        );
+        if (!active) return;
       } catch (loadError) {
         if (active) setError(loadError.message);
       }
