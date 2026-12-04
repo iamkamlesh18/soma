@@ -43,10 +43,7 @@ function hasSavedMusicPlayback() {
     const saved = JSON.parse(
       localStorage.getItem(MUSIC_PLAYBACK_KEY) || "null",
     );
-    return (
-      (typeof saved?.id === "string" && saved.id.length > 0) ||
-      localStorage.getItem("soma.music.offlineAudio.v1") === "true"
-    );
+    return typeof saved?.id === "string" && saved.id.length > 0;
   } catch (error) {
     console.error("Unable to read saved Sōma Music playback.", error);
     return false;

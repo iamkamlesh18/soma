@@ -24,6 +24,7 @@ const musicPage = readFileSync(
   path.join(root, "src/pages/MusicPage.jsx"),
   "utf8",
 );
+const musicScript = readFileSync(path.join(root, "assets/js/music.js"), "utf8");
 let failures = 0;
 
 function assert(condition, message) {
@@ -74,12 +75,16 @@ assert(
   "saved music restores after a reload on any route",
 );
 assert(
-  musicPage.includes('id="ytOfflineSave"') &&
-    musicPage.includes('id="ytOfflinePlay"') &&
-    existsSync(path.join(root, "assets/audio/spiritual-ambient.ogg")),
-  "music offers a locally bundled offline listening fallback",
+  !musicPage.includes('id="ytOfflineSave"') &&
+    !musicPage.includes('id="ytOfflinePlay"') &&
+    !musicPage.includes('id="ytOfflineAudio"'),
+  "music has no unrequested offline fallback controls",
 );
-
+assert(
+  !musicScript.includes("soma-offline-audio-v1") &&
+    !musicScript.includes("cacheOfflineAudio"),
+  "music does not cache a local audio fallback",
+);
 const totalTracks = Object.values(music).reduce(
   (total, collection) => total + collection.length,
   0,

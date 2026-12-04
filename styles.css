@@ -3884,13 +3884,7 @@ body[data-page="music"] .ticker { display: none; }
 }
 .ytplayer__error[hidden] { display: none; }
 .yt-mini-bar { display: none; }
-.yt-offline-audio {
-  position: absolute;
-  inset: auto 12px 12px;
-  z-index: 4;
-  width: calc(100% - 24px);
-}
-.yt-offline-tools {
+.yt-player-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3899,9 +3893,7 @@ body[data-page="music"] .ticker { display: none; }
   border-top: 1px solid var(--stroke);
   font-size: .75rem;
 }
-.yt-offline-tools button { color: var(--mint); }
-.yt-offline-tools button:disabled { opacity: .6; }
-.yt-offline-tools span { flex-basis: 100%; color: var(--text-dim); }
+.yt-player-tools button { color: var(--mint); }
 
 /* idle: a quiet "nothing playing" screen inside the 16:9 frame */
 .ytidle {
@@ -3989,7 +3981,7 @@ body[data-page="music"] .ticker { display: none; }
 .music-persistent:not(.is-active) .yt-library-head,
 .music-persistent:not(.is-active) #ytSections,
 .music-persistent:not(.is-active) .yt-end,
-.music-persistent:not(.is-active) .yt-offline-tools,
+.music-persistent:not(.is-active) .yt-player-tools,
 .music-persistent:not(.is-active) .ytrail-right { display: none !important; }
 .music-persistent:not(.is-active) .yt-shell {
   display: block;
@@ -4005,9 +3997,6 @@ body[data-page="music"] .ticker { display: none; }
   animation: none;
 }
 .music-persistent:not(.is-active) .ytplayer__stage { min-height: 200px; }
-.music-persistent:not(.is-active)[data-offline-ready="true"]:not([data-youtube-track="true"]):not([data-offline-active="true"]) .ytplayer__stage {
-  display: none;
-}
 .music-persistent:not(.is-active) .yt-mini-bar {
   display: flex;
   align-items: center;

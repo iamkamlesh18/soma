@@ -25,11 +25,6 @@
   const playerEl = $('#ytPlayer');
   const idleEl = $('#ytIdle');
   const target = $('#vplayerTarget');
-  const offlineAudio = $('#ytOfflineAudio');
-  const offlineSaveButton = $('#ytOfflineSave');
-  const offlinePlayButton = $('#ytOfflinePlay');
-  const offlineMiniButton = $('#ytPersistentOffline');
-  const offlineStatus = $('#ytOfflineStatus');
   const errEl = $('#vplayerError');
   const persistentPlayer = $('#musicPersistent');
   const miniTitle = $('#ytMiniTitle');
@@ -54,21 +49,10 @@
   let resumePosition = 0;
   let positionReady = true;
   let shouldResume = true;
-  let offlineActive = false;
-  let offlineSelected = false;
   let storageErrorReported = false;
   let saveTimer = null;
-  let offlineObjectUrl = null;
-  const OFFLINE_CACHE = 'soma-offline-audio-v1';
-  const OFFLINE_SAVED_KEY = 'soma.music.offlineAudio.v1';
-  const OFFLINE_AUDIO_URL = new URL(
-    `${window.SOMA_ASSET_BASE || '/'}assets/audio/spiritual-ambient.ogg`,
-    window.location.origin,
-  ).href;
   window.SomaMusic = {
-    hasTrack: () =>
-      (!!current || offlineSelected) &&
-      persistentPlayer?.dataset.playing === 'true'
+    hasTrack: () => !!current && persistentPlayer?.dataset.playing === 'true'
   };
 
   const queue = [];              // [{ id, title, author }] — up next
@@ -85,114 +69,6 @@
       link.crossOrigin = 'anonymous';
       document.head.appendChild(link);
     });
-
-  async function setOfflineAudio(response) {
-    const blob = await response.blob();
-    if (offlineObjectUrl) URL.revokeObjectURL(offlineObjectUrl);
-    offlineObjectUrl = URL.createObjectURL(blob);
-    offlineAudio.src = offlineObjectUrl;
-    offlineAudio.load();
-    if (persistentPlayer) {
-      persistentPlayer.dataset.offlineReady = 'true';
-      persistentPlayer.dataset.playing = 'true';
-      if (offlineMiniButton) offlineMiniButton.hidden = false;
-      if (!persistentPlayer.classList.contains('is-active')) {
-        persistentPlayer.dataset.youtubeTrack = String(!!current?.id);
-        if (miniTitle && !current?.id) {
-          miniTitle.textContent = 'Offline soundscape ready';
-        }
-        if (playerEl) playerEl.classList.add('is-playing');
-        if (idleEl) idleEl.hidden = true;
-      }
-    }
-  }
-
-  async function cacheOfflineAudio() {
-    if (!('caches' in window)) {
-      throw new Error('Offline audio storage is not supported by this browser.');
-    }
-    const cache = await window.caches.open(OFFLINE_CACHE);
-    let response = await cache.match(OFFLINE_AUDIO_URL);
-    if (!response) {
-      response = await fetch(OFFLINE_AUDIO_URL);
-      if (!response.ok) {
-        throw new Error('The offline soundscape could not be downloaded.');
-      }
-      await cache.put(OFFLINE_AUDIO_URL, response.clone());
-    }
-    await setOfflineAudio(response);
-    localStorage.setItem(OFFLINE_SAVED_KEY, 'true');
-  }
-
-  offlineSaveButton?.addEventListener('click', async () => {
-    offlineSaveButton.disabled = true;
-    if (offlineStatus) offlineStatus.textContent = 'Saving the offline soundscape…';
-    try {
-      await cacheOfflineAudio();
-      if (offlineStatus) {
-        offlineStatus.textContent = 'Offline soundscape is ready on this device.';
-      }
-    } catch (error) {
-      console.error('Unable to save the Sōma offline soundscape.', error);
-      if (offlineStatus) offlineStatus.textContent = error.message;
-    } finally {
-      offlineSaveButton.disabled = false;
-    }
-  });
-
-  async function playOfflineFallback() {
-    if (!offlineAudio.src) {
-      if (offlineStatus) {
-        offlineStatus.textContent = 'Save the offline soundscape first, then tap Play.';
-      }
-      return;
-    }
-    if (yt && ready) yt.pauseVideo();
-    shouldResume = false;
-    errEl.hidden = true;
-    savePlayback();
-    target.hidden = true;
-    offlineAudio.hidden = false;
-    if (idleEl) idleEl.hidden = true;
-    offlineActive = true;
-    offlineSelected = true;
-    if (persistentPlayer) {
-      persistentPlayer.dataset.offlineActive = 'true';
-      persistentPlayer.dataset.youtubeTrack = 'false';
-      persistentPlayer.dataset.playing = 'true';
-    }
-    if (miniTitle) miniTitle.textContent = 'Spiritual Ambient · offline';
-    playerEl.classList.add('is-playing');
-    try {
-      await offlineAudio.play();
-      if (offlineStatus) offlineStatus.textContent = 'Playing the saved offline soundscape.';
-    } catch (error) {
-      console.error('Unable to play the saved Sōma offline soundscape.', error);
-      if (offlineStatus) offlineStatus.textContent = 'Tap Play on the audio controls to start.';
-    }
-  }
-
-  offlinePlayButton?.addEventListener('click', playOfflineFallback);
-  offlineMiniButton?.addEventListener('click', playOfflineFallback);
-
-  try {
-    if (localStorage.getItem(OFFLINE_SAVED_KEY) === 'true' && 'caches' in window) {
-      window.caches.open(OFFLINE_CACHE)
-        .then((cache) => cache.match(OFFLINE_AUDIO_URL))
-        .then((response) => {
-          if (response) return setOfflineAudio(response);
-          localStorage.removeItem(OFFLINE_SAVED_KEY);
-          throw new Error('The saved offline soundscape is missing from this device.');
-        })
-        .catch((error) => {
-          console.error('Unable to load the saved Sōma offline soundscape.', error);
-          if (offlineStatus) offlineStatus.textContent = error.message;
-        });
-    }
-  } catch (error) {
-    console.error('Unable to check for the saved Sōma offline soundscape.', error);
-    if (offlineStatus) offlineStatus.textContent = error.message;
-  }
 
   function resizePlayer() {
     if (!yt || !ready || !target.clientWidth || !target.clientHeight) return;
@@ -224,8 +100,6 @@
     } else {
       playerEl.classList.remove('is-playing');
       if (persistentPlayer) persistentPlayer.dataset.playing = 'false';
-      if (persistentPlayer) persistentPlayer.dataset.offlineActive = 'false';
-      if (persistentPlayer) persistentPlayer.dataset.youtubeTrack = 'false';
       setResumeVisible(false);
       updateMediaSession('none');
     }
@@ -409,7 +283,7 @@
 
     const restoredId = current.id;
     if (window.navigator.onLine === false) {
-      showPlayerError('You are offline. Resume when connected or play the saved offline soundscape.');
+      showPlayerError('You are offline. Reconnect to resume this track.');
       return;
     }
     loadApi()
@@ -581,15 +455,6 @@
   function playTrack(id, title, author) {
     if (!id) return;
     errEl.hidden = true;
-    if (offlineSelected) {
-      if (offlineActive) offlineAudio.pause();
-      offlineAudio.hidden = true;
-      target.hidden = false;
-      offlineActive = false;
-      offlineSelected = false;
-      if (persistentPlayer) persistentPlayer.dataset.offlineActive = 'false';
-    }
-
     const sameTrack = current?.id === id;
     const same = sameTrack && ready;
     resumePosition = sameTrack ? resumePosition : 0;
@@ -674,13 +539,6 @@
 
   function stopAll() {
     window.SomaJourney?.trackAudio('youtube-music', false);
-    offlineAudio?.pause();
-    if (offlineAudio) {
-      offlineAudio.currentTime = 0;
-      offlineAudio.hidden = true;
-    }
-    offlineActive = false;
-    offlineSelected = false;
     if (yt) {
       try {
         if (typeof yt.stopVideo === 'function') yt.stopVideo();
@@ -702,7 +560,6 @@
     target.hidden = false;
     if (persistentPlayer) persistentPlayer.dataset.playing = 'false';
     if (persistentPlayer) persistentPlayer.dataset.youtubeTrack = 'false';
-    if (persistentPlayer) persistentPlayer.dataset.offlineActive = 'false';
     if (miniTitle) miniTitle.textContent = 'Sōma Music';
     setResumeVisible(false);
     clearSavedPlayback();
@@ -716,13 +573,7 @@
   function updateMediaSession(playbackState) {
     const session = window.navigator?.mediaSession;
     if (!session) return;
-    if (typeof window.MediaMetadata === 'function' && offlineSelected) {
-      session.metadata = new window.MediaMetadata({
-        title: 'Spiritual Ambient',
-        artist: 'MusicLFiles',
-        album: 'Sōma Offline Soundscape',
-      });
-    } else if (current && typeof window.MediaMetadata === 'function') {
+    if (current && typeof window.MediaMetadata === 'function') {
       session.metadata = new window.MediaMetadata({
         title: current.title,
         artist: current.author || 'Sōma Music',
@@ -747,12 +598,8 @@
     }
   }
 
-  setMediaSessionAction('play', () =>
-    offlineSelected ? offlineAudio.play() : yt?.playVideo(),
-  );
-  setMediaSessionAction('pause', () =>
-    offlineSelected ? offlineAudio.pause() : yt?.pauseVideo(),
-  );
+  setMediaSessionAction('play', () => yt?.playVideo());
+  setMediaSessionAction('pause', () => yt?.pauseVideo());
   setMediaSessionAction('previoustrack', () => go(-1));
   setMediaSessionAction('nexttrack', () => go(1));
   setMediaSessionAction('stop', stopAll);
@@ -965,21 +812,6 @@
   restorePlayback();
   applyFilters();
   if (!current) renderQueue();
-  offlineAudio?.addEventListener('play', () => {
-    offlineActive = true;
-    offlineSelected = true;
-    if (persistentPlayer) persistentPlayer.dataset.offlineActive = 'true';
-    playerEl.classList.add('is-playing');
-    if (persistentPlayer) persistentPlayer.dataset.playing = 'true';
-    if (miniTitle) miniTitle.textContent = 'Spiritual Ambient · offline';
-    setResumeVisible(false);
-    updateMediaSession('playing');
-  });
-  offlineAudio?.addEventListener('pause', () => {
-    offlineActive = false;
-    if (persistentPlayer) persistentPlayer.dataset.offlineActive = 'false';
-    if (!offlineAudio.ended) updateMediaSession('paused');
-  });
   window.addEventListener('pagehide', savePlayback);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) savePlayback();
