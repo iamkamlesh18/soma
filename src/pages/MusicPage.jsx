@@ -105,6 +105,14 @@ function MusicPlayer() {
     <section className="ytplayer" id="ytPlayer" aria-label="Music player">
       <div className="ytplayer__stage" id="ytStage">
         <div className="ytplayer__target" id="vplayerTarget" />
+        <audio
+          className="yt-offline-audio"
+          id="ytOfflineAudio"
+          controls
+          loop
+          preload="none"
+          hidden
+        />
         <div className="ytidle" id="ytIdle">
           <span className="ytidle__art">
             <svg viewBox="0 0 48 48">
@@ -118,11 +126,26 @@ function MusicPlayer() {
         </div>
         <p className="ytplayer__error" id="vplayerError" role="alert" hidden />
       </div>
+      <div className="yt-offline-tools">
+        <button id="ytResumeButton" type="button" hidden>
+          Resume song
+        </button>
+        <button id="ytOfflineSave" type="button">
+          Save offline fallback · 3.3 MB
+        </button>
+        <button id="ytOfflinePlay" type="button">
+          Play offline soundscape
+        </button>
+        <span id="ytOfflineStatus" role="status" aria-live="polite" />
+      </div>
       <div className="yt-mini-bar">
         <span id="ytMiniTitle">Sōma Music</span>
         <a href="./music">Open library</a>
         <button id="ytPersistentResume" type="button" hidden>
           Resume
+        </button>
+        <button id="ytPersistentOffline" type="button" hidden>
+          Offline
         </button>
         <button id="ytPersistentStop" type="button">
           Stop

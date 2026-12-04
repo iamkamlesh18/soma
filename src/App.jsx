@@ -36,6 +36,22 @@ const loadedScripts = new Map();
 let routeInstance = 0;
 const baseUrl = import.meta.env.BASE_URL;
 window.SOMA_ASSET_BASE = baseUrl;
+const MUSIC_PLAYBACK_KEY = "soma.music.playback.v1";
+
+function hasSavedMusicPlayback() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(MUSIC_PLAYBACK_KEY) || "null",
+    );
+    return (
+      (typeof saved?.id === "string" && saved.id.length > 0) ||
+      localStorage.getItem("soma.music.offlineAudio.v1") === "true"
+    );
+  } catch (error) {
+    console.error("Unable to read saved Sōma Music playback.", error);
+    return false;
+  }
+}
 
 function routePathFromUrl(url) {
   const basePath = new URL(baseUrl, window.location.origin).pathname;
@@ -225,7 +241,9 @@ function ApplicationShell() {
   const page = metadataByPath.get(location.pathname.replace(/\/+$/, "") || "/");
   const musicRoute = routeDefinitions.find((route) => route.path === "/music");
   const isMusicPage = page?.page === "music";
-  const [hasVisitedMusic, setHasVisitedMusic] = useState(isMusicPage);
+  const [hasVisitedMusic, setHasVisitedMusic] = useState(
+    () => isMusicPage || hasSavedMusicPlayback(),
+  );
 
   useEffect(() => {
     if (isMusicPage) setHasVisitedMusic(true);

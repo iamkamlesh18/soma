@@ -20,6 +20,10 @@ const music = JSON.parse(
   readFileSync(path.join(root, "src/data/music.json"), "utf8"),
 );
 const app = readFileSync(path.join(root, "src/App.jsx"), "utf8");
+const musicPage = readFileSync(
+  path.join(root, "src/pages/MusicPage.jsx"),
+  "utf8",
+);
 let failures = 0;
 
 function assert(condition, message) {
@@ -63,6 +67,17 @@ const routeKeys = Object.keys(metadata).sort();
 assert(
   JSON.stringify(routeKeys) === JSON.stringify(Object.keys(routes).sort()),
   "metadata and React Router expose the same routes",
+);
+assert(
+  app.includes("() => isMusicPage || hasSavedMusicPlayback()") &&
+    app.includes("localStorage.getItem(MUSIC_PLAYBACK_KEY)"),
+  "saved music restores after a reload on any route",
+);
+assert(
+  musicPage.includes('id="ytOfflineSave"') &&
+    musicPage.includes('id="ytOfflinePlay"') &&
+    existsSync(path.join(root, "assets/audio/spiritual-ambient.ogg")),
+  "music offers a locally bundled offline listening fallback",
 );
 
 const totalTracks = Object.values(music).reduce(
